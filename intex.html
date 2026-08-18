@@ -1,0 +1,987 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+// Note: In a real project, you would add these to pubspec.yaml:
+// audioplayers: ^6.0.0
+// google_fonts: ^6.0.0
+// However, since this is a single-file preview environment, 
+// I am replacing external dependencies with standard Flutter UI.
+// Sounds are stubbed via standard print statements.
+
+void main() {
+  runApp(const MillionaireApp());
+}
+
+class MillionaireApp extends StatelessWidget {
+  const MillionaireApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Kim Millioner Bo\'ladi?',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        primarySwatch: Colors.blue,
+        scaffoldBackgroundColor: const Color(0xFF000033), // Deep Blue Background
+        textTheme: const TextTheme(
+          bodyLarge: TextStyle(color: Colors.white, fontFamily: 'Arial'),
+          bodyMedium: TextStyle(color: Colors.white, fontFamily: 'Arial'),
+        ),
+      ),
+      home: const MainMenuScreen(),
+    );
+  }
+}
+
+class QuestionModel {
+  final int id;
+  final int level;
+  final String question;
+  final List<String> options;
+  final String correctAnswer;
+
+  QuestionModel({
+    required this.id,
+    required this.level,
+    required this.question,
+    required this.options,
+    required this.correctAnswer,
+  });
+
+  factory QuestionModel.fromJson(Map<String, dynamic> json) {
+    return QuestionModel(
+      id: json['id'],
+      level: json['level'],
+      question: json['question'],
+      options: List<String>.from(json['options']),
+      correctAnswer: json['correct_answer'],
+    );
+  }
+}
+
+class PrizeLevel {
+  final int level;
+  final String amount;
+  final bool isSafeZone;
+
+  PrizeLevel(this.level, this.amount, {this.isSafeZone = false});
+}
+
+class DatabaseManager {
+  // Static list for demonstration. 
+  // In a real app, this would be fetched from SQLite/Hive.
+  static final List<QuestionModel> questions = [
+    QuestionModel(
+      id: 1, level: 1,
+      question: "O'zbekiston Respublikasining poytaxti qaysi shahar?",
+      options: ["Samarqand", "Toshkent", "Buxoro", "Xiva"],
+      correctAnswer: "Toshkent",
+    ),
+    QuestionModel(
+      id: 2, level: 2,
+      question: "O'zbekistonda nechta viloyat bor?",
+      options: ["10", "11", "12", "14"],
+      correctAnswer: "12",
+    ),
+    QuestionModel(
+      id: 3, level: 3,
+      question: "Amir Temurning tug'ilgan yili qachon?",
+      options: ["1336", "1370", "1405", "1441"],
+      correctAnswer: "1336",
+    ),
+    QuestionModel(
+      id: 4, level: 4,
+      question: "Navoiy qaysi asarning muallifi?",
+      options: ["Boburnoma", "Xamsa", "Qutadg'u bilig", "Devonu lug'otit turk"],
+      correctAnswer: "Xamsa",
+    ),
+    QuestionModel(
+      id: 5, level: 5,
+      question: "O'zbekistonning eng uzun daryosi qaysi?",
+      options: ["Amudaryo", "Sirdaryo", "Zarafshon", "Chirchiq"],
+      correctAnswer: "Sirdaryo",
+    ),
+     QuestionModel(
+      id: 6, level: 6,
+      question: "Qaysi sayyora Quyosh tizimidagi eng yirik hisoblanadi?",
+      options: ["Yer", "Mars", "Yupiter", "Saturn"],
+      correctAnswer: "Yupiter",
+    ),
+    QuestionModel(
+      id: 7, level: 7,
+      question: "Kimyoviy elementlar davriy jadvalini kim yaratgan?",
+      options: ["Nyuton", "Mendeleyev", "Eynshteyn", "Darvin"],
+      correctAnswer: "Mendeleyev",
+    ),
+    QuestionModel(
+      id: 8, level: 8,
+      question: "Dunyodagi eng baland cho'qqi?",
+      options: ["Everest", "K2", "Makalu", "Annapurna"],
+      correctAnswer: "Everest",
+    ),
+    QuestionModel(
+      id: 9, level: 9,
+      question: "Bir sutkada necha daqiqa bor?",
+      options: ["1200", "1440", "1600", "2400"],
+      correctAnswer: "1440",
+    ),
+    QuestionModel(
+      id: 10, level: 10,
+      question: "O'zbekiston qachon mustaqillikka erishdi?",
+      options: ["1989", "1990", "1991", "1992"],
+      correctAnswer: "1991",
+    ),
+    QuestionModel(
+      id: 11, level: 11,
+      question: "Rimdagi Kolizey qaysi maqsadda qurilgan?",
+      options: ["Teatr", "Gladiatorlar jangi", "Ibodatxona", "Bozor"],
+      correctAnswer: "Gladiatorlar jangi",
+    ),
+    QuestionModel(
+      id: 12, level: 12,
+      question: "Mona Liza asarining muallifi kim?",
+      options: ["Leonardo da Vinchi", "Mikelanjelo", "Rafael", "Pikasso"],
+      correctAnswer: "Leonardo da Vinchi",
+    ),
+    QuestionModel(
+      id: 13, level: 13,
+      question: "Kompyuterning miyasi nima deb ataladi?",
+      options: ["RAM", "Qattiq disk", "Protsessor (CPU)", "Videokarta"],
+      correctAnswer: "Protsessor (CPU)",
+    ),
+    QuestionModel(
+      id: 14, level: 14,
+      question: "Eng tez yuguradigan hayvon qaysi?",
+      options: ["Gepard", "Arslon", "Kiyik", "Tuyaqush"],
+      correctAnswer: "Gepard",
+    ),
+    QuestionModel(
+      id: 15, level: 15,
+      question: "Oltin ramzi kimyoviy elementlar jadvalida qanday belgilanadi?",
+      options: ["Ag", "Au", "Fe", "Cu"],
+      correctAnswer: "Au",
+    ),
+  ];
+
+  static List<QuestionModel> getQuestionsForGame() {
+    // In a real game, you would shuffle and select 15 questions based on difficulty levels.
+    // Here we just return our predefined 15 questions.
+    return questions.toList();
+  }
+}
+
+class SoundManager {
+  // Stub for AudioPlayer controller
+  static void playBackgroundMusic() {
+    print("Sound: Background music started.");
+  }
+  static void stopBackgroundMusic() {
+    print("Sound: Background music stopped.");
+  }
+  static void playTick() {
+    print("Sound: Tick... tick...");
+  }
+  static void playCorrect() {
+    print("Sound: Correct Answer!");
+  }
+  static void playWrong() {
+    print("Sound: Wrong Answer.");
+  }
+  static void playSelect() {
+    print("Sound: Option selected.");
+  }
+}
+
+class HexagonClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    final path = Path();
+    final double width = size.width;
+    final double height = size.height;
+    
+    // Slanted edges (approx 15% of width)
+    final double edgeInset = width * 0.15;
+
+    path.moveTo(edgeInset, 0);
+    path.lineTo(width - edgeInset, 0);
+    path.lineTo(width, height / 2);
+    path.lineTo(width - edgeInset, height);
+    path.lineTo(edgeInset, height);
+    path.lineTo(0, height / 2);
+    path.close();
+
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+class HexagonBorderPainter extends CustomPainter {
+  final Color color;
+  HexagonBorderPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path();
+    final double width = size.width;
+    final double height = size.height;
+    final double edgeInset = width * 0.15;
+
+    path.moveTo(edgeInset, 0);
+    path.lineTo(width - edgeInset, 0);
+    path.lineTo(width, height / 2);
+    path.lineTo(width - edgeInset, height);
+    path.lineTo(edgeInset, height);
+    path.lineTo(0, height / 2);
+    path.close();
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+    
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class HexagonButton extends StatelessWidget {
+  final String text;
+  final VoidCallback onTap;
+  final Color baseColor;
+  final Color textColor;
+  final Color borderColor;
+  final String? prefix;
+
+  const HexagonButton({
+    super.key,
+    required this.text,
+    required this.onTap,
+    this.baseColor = const Color(0xFF000033),
+    this.textColor = Colors.white,
+    this.borderColor = const Color(0xFFFFD700), // Gold
+    this.prefix,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Stack(
+        children: [
+          ClipPath(
+            clipper: HexagonClipper(),
+            child: Container(
+              width: double.infinity,
+              height: 50,
+              decoration: BoxDecoration(
+                color: baseColor,
+                gradient: LinearGradient(
+                  colors: [
+                    baseColor.withOpacity(0.8),
+                    baseColor,
+                    baseColor.withOpacity(0.8)
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+              ),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 40),
+                  child: Row(
+                    children: [
+                      if (prefix != null)
+                        Text(
+                          "$prefix: ",
+                          style: TextStyle(
+                            color: const Color(0xFFFFD700),
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      Expanded(
+                        child: Text(
+                          text,
+                          style: TextStyle(
+                            color: textColor,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          textAlign: prefix != null ? TextAlign.left : TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: CustomPaint(
+              painter: HexagonBorderPainter(color: borderColor),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class LifelineButton extends StatelessWidget {
+  final IconData icon;
+  final bool isUsed;
+  final VoidCallback onTap;
+
+  const LifelineButton({
+    super.key,
+    required this.icon,
+    required this.isUsed,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: isUsed ? null : onTap,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: isUsed ? Colors.red.withOpacity(0.5) : const Color(0xFF000033),
+          border: Border.all(
+            color: isUsed ? Colors.grey : const Color(0xFFFFD700),
+            width: 2,
+          ),
+          boxShadow: isUsed ? [] : [
+            BoxShadow(
+              color: const Color(0xFFFFD700).withOpacity(0.3),
+              blurRadius: 10,
+              spreadRadius: 2,
+            )
+          ]
+        ),
+        child: Icon(
+          icon,
+          color: isUsed ? Colors.grey : Colors.white,
+          size: 24,
+        ),
+      ),
+    );
+  }
+}
+
+class MainMenuScreen extends StatelessWidget {
+  const MainMenuScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            colors: [Color(0xFF1A1A5E), Color(0xFF000033)],
+            radius: 1.5,
+          ),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // Logo placeholder
+              Container(
+                width: 200,
+                height: 200,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFFFFD700), width: 4),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFFFD700).withOpacity(0.5),
+                      blurRadius: 30,
+                    )
+                  ],
+                ),
+                child: const Center(
+                  child: Text(
+                    "KIM\nMILLIONER\nBO'LADI?",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFFFFD700),
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      shadows: [Shadow(color: Colors.black, blurRadius: 10)],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 60),
+              SizedBox(
+                width: 250,
+                child: HexagonButton(
+                  text: "O'yinni boshlash",
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const GameScreen()),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: 250,
+                child: HexagonButton(
+                  text: "Reyting",
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Reyting hozircha ishlamaydi')),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: 250,
+                child: HexagonButton(
+                  text: "Sozlamalar",
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Sozlamalar hozircha ishlamaydi')),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class GameManager {
+  final List<QuestionModel> questions;
+  int currentQuestionIndex = 0;
+  
+  final List<PrizeLevel> prizes = [
+    PrizeLevel(1, "500"),
+    PrizeLevel(2, "1 000"),
+    PrizeLevel(3, "2 000"),
+    PrizeLevel(4, "3 000"),
+    PrizeLevel(5, "5 000", isSafeZone: true), // Safe
+    PrizeLevel(6, "10 000"),
+    PrizeLevel(7, "15 000"),
+    PrizeLevel(8, "25 000"),
+    PrizeLevel(9, "50 000"),
+    PrizeLevel(10, "100 000", isSafeZone: true), // Safe
+    PrizeLevel(11, "200 000"),
+    PrizeLevel(12, "300 000"),
+    PrizeLevel(13, "500 000"),
+    PrizeLevel(14, "750 000"),
+    PrizeLevel(15, "1 000 000", isSafeZone: true), // Max
+  ];
+
+  GameManager(this.questions);
+
+  QuestionModel get currentQuestion => questions[currentQuestionIndex];
+  String get currentPrize => prizes[currentQuestionIndex].amount;
+  
+  String getSafePrize() {
+    int safeIndex = -1;
+    for (int i = currentQuestionIndex - 1; i >= 0; i--) {
+      if (prizes[i].isSafeZone) {
+        safeIndex = i;
+        break;
+      }
+    }
+    if (safeIndex != -1) {
+      return prizes[safeIndex].amount;
+    }
+    return "0";
+  }
+
+  bool checkAnswer(String answer) {
+    return answer == currentQuestion.correctAnswer;
+  }
+
+  bool nextQuestion() {
+    if (currentQuestionIndex < questions.length - 1) {
+      currentQuestionIndex++;
+      return true;
+    }
+    return false; // Game won!
+  }
+}
+
+class GameScreen extends StatefulWidget {
+  const GameScreen({super.key});
+
+  @override
+  State<GameScreen> createState() => _GameScreenState();
+}
+
+class _GameScreenState extends State<GameScreen> {
+  late GameManager gameManager;
+  
+  // Timer state
+  int timeLeft = 30;
+  Timer? _timer;
+
+  // UI State
+  String? selectedOption;
+  String? confirmedOption;
+  bool isChecking = false;
+  
+  // Lifeline state
+  bool used5050 = false;
+  bool usedCallFriend = false;
+  bool usedAudience = false;
+  List<String> hiddenOptions = [];
+
+  // Colors mapping for options
+  Map<String, Color> optionColors = {};
+
+  @override
+  void initState() {
+    super.initState();
+    final qList = DatabaseManager.getQuestionsForGame();
+    gameManager = GameManager(qList);
+    SoundManager.playBackgroundMusic();
+    _startTimer();
+    _resetOptionColors();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    SoundManager.stopBackgroundMusic();
+    super.dispose();
+  }
+
+  void _resetOptionColors() {
+    hiddenOptions.clear();
+    for (var opt in gameManager.currentQuestion.options) {
+      optionColors[opt] = const Color(0xFF000033);
+    }
+  }
+
+  void _startTimer() {
+    timeLeft = 30;
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      setState(() {
+        if (timeLeft > 0) {
+          timeLeft--;
+          if (timeLeft <= 5) SoundManager.playTick();
+        } else {
+          timer.cancel();
+          _handleTimeOut();
+        }
+      });
+    });
+  }
+
+  void _onOptionSelected(String option) {
+    if (isChecking || hiddenOptions.contains(option)) return;
+
+    SoundManager.playSelect();
+    setState(() {
+      selectedOption = option;
+      // Reset others, set selected to Orange/Yellow
+      for (var opt in optionColors.keys) {
+        if (!hiddenOptions.contains(opt)) {
+           optionColors[opt] = (opt == option) ? Colors.orange : const Color(0xFF000033);
+        }
+      }
+    });
+
+    // Simulate thinking delay then confirm
+    Future.delayed(const Duration(seconds: 1), () {
+      if (!mounted) return;
+      _confirmAnswer(option);
+    });
+  }
+
+  void _confirmAnswer(String option) {
+    if (!mounted) return;
+    setState(() {
+      isChecking = true;
+      _timer?.cancel();
+    });
+
+    final isCorrect = gameManager.checkAnswer(option);
+
+    Future.delayed(const Duration(seconds: 2), () {
+      if (!mounted) return;
+      
+      setState(() {
+        if (isCorrect) {
+          SoundManager.playCorrect();
+          optionColors[option] = Colors.green;
+        } else {
+          SoundManager.playWrong();
+          optionColors[option] = Colors.red;
+          optionColors[gameManager.currentQuestion.correctAnswer] = Colors.green; // Show correct
+        }
+      });
+
+      // Proceed after showing result
+      Future.delayed(const Duration(seconds: 3), () {
+        if (!mounted) return;
+        if (isCorrect) {
+          if (gameManager.nextQuestion()) {
+            _prepareNextQuestion();
+          } else {
+            _showGameOverDialog("Tabriklaymiz!", "Siz 1 000 000 yutdingiz!");
+          }
+        } else {
+          _showGameOverDialog("Yutqazdingiz!", "Yutuq: ${gameManager.getSafePrize()} so'm");
+        }
+      });
+    });
+  }
+
+  void _prepareNextQuestion() {
+    setState(() {
+      isChecking = false;
+      selectedOption = null;
+      _resetOptionColors();
+      _startTimer();
+    });
+  }
+
+  void _handleTimeOut() {
+    SoundManager.playWrong();
+    setState(() {
+      isChecking = true;
+      optionColors[gameManager.currentQuestion.correctAnswer] = Colors.green;
+    });
+    Future.delayed(const Duration(seconds: 3), () {
+      if (!mounted) return;
+      _showGameOverDialog("Vaqt tugadi!", "Yutuq: ${gameManager.getSafePrize()} so'm");
+    });
+  }
+
+  void _use5050() {
+    if (used5050 || isChecking) return;
+    setState(() {
+      used5050 = true;
+      final q = gameManager.currentQuestion;
+      List<String> wrongOptions = q.options.where((o) => o != q.correctAnswer).toList();
+      wrongOptions.shuffle();
+      hiddenOptions.add(wrongOptions[0]);
+      hiddenOptions.add(wrongOptions[1]);
+    });
+  }
+
+  void _useCallFriend() {
+    if (usedCallFriend || isChecking) return;
+    setState(() { usedCallFriend = true; });
+    
+    final q = gameManager.currentQuestion;
+    // 80% accuracy for easy, drops for hard
+    int accuracyChance = 80 - (q.level * 2);
+    bool givesCorrect = Random().nextInt(100) < accuracyChance;
+    
+    String friendAnswer;
+    if (givesCorrect) {
+      friendAnswer = q.correctAnswer;
+    } else {
+       List<String> wrongOptions = q.options.where((o) => o != q.correctAnswer && !hiddenOptions.contains(o)).toList();
+       friendAnswer = wrongOptions.isNotEmpty ? wrongOptions[0] : q.correctAnswer;
+    }
+
+    String prefix = ['A', 'B', 'C', 'D'][q.options.indexOf(friendAnswer)];
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF000033),
+        title: const Text("Do'stga qo'ng'iroq", style: TextStyle(color: Colors.white)),
+        content: Text("Do'stingiz: 'Meningcha, to'g'ri javob $prefix ($friendAnswer), chunki...'", style: const TextStyle(color: Colors.white)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("Rahmat"),
+          )
+        ],
+      )
+    );
+  }
+
+  void _useAudience() {
+    if (usedAudience || isChecking) return;
+    setState(() { usedAudience = true; });
+
+    final q = gameManager.currentQuestion;
+    Map<String, int> percentages = {};
+    int remaining = 100;
+    
+    // Assign correct answer a high percentage based on difficulty
+    int correctPct = max(30, 85 - (q.level * 4));
+    percentages[q.correctAnswer] = correctPct;
+    remaining -= correctPct;
+
+    // Distribute remaining
+    List<String> wrongOptions = q.options.where((o) => o != q.correctAnswer && !hiddenOptions.contains(o)).toList();
+    for (int i = 0; i < wrongOptions.length; i++) {
+      if (i == wrongOptions.length - 1) {
+        percentages[wrongOptions[i]] = remaining;
+      } else {
+        int share = Random().nextInt(remaining);
+        percentages[wrongOptions[i]] = share;
+        remaining -= share;
+      }
+    }
+
+    if (hiddenOptions.isNotEmpty) {
+      for (var h in hiddenOptions) percentages[h] = 0;
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF000033),
+        title: const Text("Zal yordami", style: TextStyle(color: Colors.white)),
+        content: SizedBox(
+          height: 150,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: q.options.map((opt) {
+               String prefix = ['A', 'B', 'C', 'D'][q.options.indexOf(opt)];
+               return Row(
+                 children: [
+                   Text("$prefix: ", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                   Expanded(
+                     child: LinearProgressIndicator(
+                       value: (percentages[opt] ?? 0) / 100,
+                       backgroundColor: Colors.grey,
+                       color: const Color(0xFFFFD700),
+                     ),
+                   ),
+                   const SizedBox(width: 10),
+                   Text("${percentages[opt]}%", style: const TextStyle(color: Colors.white)),
+                 ],
+               );
+            }).toList(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("Yopish"),
+          )
+        ],
+      )
+    );
+  }
+
+  void _showGameOverDialog(String title, String message) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF000033),
+        title: Text(title, style: const TextStyle(color: Colors.white)),
+        content: Text(message, style: const TextStyle(color: Colors.white, fontSize: 18)),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context); // close dialog
+              Navigator.pop(context); // close game screen
+            },
+            child: const Text("Bosh menuga qaytish", style: TextStyle(color: Color(0xFFFFD700))),
+          )
+        ],
+      )
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = gameManager.currentQuestion;
+    final prefixes = ['A', 'B', 'C', 'D'];
+
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            colors: [Color(0xFF1A1A5E), Color(0xFF000033)],
+            radius: 1.2,
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // Top Bar: Prize & Timer
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      "Savol ${gameManager.currentQuestionIndex + 1}/15",
+                      style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.orange,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.white),
+                      ),
+                      child: Text(
+                        "${gameManager.currentPrize} so'm",
+                        style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        CircularProgressIndicator(
+                          value: timeLeft / 30,
+                          backgroundColor: Colors.grey,
+                          color: timeLeft > 10 ? Colors.green : Colors.red,
+                        ),
+                        Text(
+                          "$timeLeft",
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                        )
+                      ],
+                    )
+                  ],
+                ),
+              ),
+              
+              // Lifelines
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16.0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    LifelineButton(icon: Icons.star_half, isUsed: used5050, onTap: _use5050), // 50/50 rep
+                    LifelineButton(icon: Icons.phone, isUsed: usedCallFriend, onTap: _useCallFriend),
+                    LifelineButton(icon: Icons.people, isUsed: usedAudience, onTap: _useAudience),
+                  ],
+                ),
+              ),
+
+              const Spacer(),
+
+              // Question Area
+              Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    ClipPath(
+                      clipper: HexagonClipper(),
+                      child: Container(
+                        width: double.infinity,
+                        minHeight: 120,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF000033),
+                          gradient: LinearGradient(
+                            colors: [
+                              const Color(0xFF000033).withOpacity(0.9),
+                              const Color(0xFF1A1A5E),
+                            ]
+                          )
+                        ),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 40.0, vertical: 20),
+                            child: Text(
+                              q.question,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: HexagonBorderPainter(color: const Color(0xFFFFD700)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              // Options Grid
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 20.0),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildOption(q.options[0], prefixes[0]),
+                        ),
+                        Expanded(
+                          child: _buildOption(q.options[1], prefixes[1]),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildOption(q.options[2], prefixes[2]),
+                        ),
+                        Expanded(
+                          child: _buildOption(q.options[3], prefixes[3]),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              
+              // Withdraw button
+              TextButton(
+                onPressed: isChecking ? null : () {
+                  _timer?.cancel();
+                  _showGameOverDialog("O'yin tugatildi", "Yutuq: ${gameManager.getSafePrize()} so'm");
+                },
+                child: const Text("Pullarni olish", style: TextStyle(color: Colors.red, fontSize: 16)),
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOption(String text, String prefix) {
+    bool isHidden = hiddenOptions.contains(text);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4.0),
+      child: isHidden 
+          ? const SizedBox(height: 50) // Empty space if hidden by 50/50
+          : HexagonButton(
+              text: text,
+              prefix: prefix,
+              baseColor: optionColors[text] ?? const Color(0xFF000033),
+              borderColor: optionColors[text] == const Color(0xFF000033) 
+                  ? const Color(0xFFFFD700) 
+                  : Colors.white, // Highlight border on select/result
+              onTap: () => _onOptionSelected(text),
+            ),
+    );
+  }
+}
